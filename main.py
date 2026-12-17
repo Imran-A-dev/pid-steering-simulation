@@ -1,155 +1,103 @@
-import math
+import pygame
 
-def get_float(prompt, default=None):
-    while True:
-        if default is not None:
-            value = input(f"{prompt} (default: {default}): ")
-        else:
-            value = input(prompt)
+from visualization import run_visualization
+from settings import run_settings
 
-        if value == "":
-            if default is not None:
-                value = default
-            else:
-                raise ValueError("A value is required")
+pygame.init()
 
-        try:
-            value = float(value)
-            return value
-        except ValueError:
-            print("Please enter a number")
+screen = pygame.display.set_mode((1200, 800))
+pygame.display.set_caption("PID V1")
 
-# PID controller parameters
-Kp = get_float("Enter Kp:", 0.8)
-Ki = get_float("Enter Ki:", 0)
-Kd = get_float("Enter Kd:", 0.05)
-max_steering_angle = get_float("Enter max steering angle:", 30)
-max_velocity = get_float("Enter max velocity:", 15)
+title_font = pygame.font.SysFont("Arial", 48)
+subtitle_font = pygame.font.SysFont("Arial", 18)
+menu_font = pygame.font.SysFont("Arial", 28)
+version_font = pygame.font.SysFont("Arial", 16)
 
-# Initial state and target
-target_x = get_float("Enter target x:", 20)
-target_y = get_float("Enter target y:", 20)
-current_x = get_float("Enter current x:", 0)
-current_y = get_float("Enter current y:", 0)
-heading = get_float("Enter heading:", 0)
-velocity = get_float("Enter velocity:", 2)
+title_text = title_font.render("PID CONTROLLER", True, (255, 255, 255))
+subtitle_text = subtitle_font.render("STEERING SIMULATION", True, (142, 154, 170))
+sim_btn_text = menu_font.render("Визуализация", True, (255, 255, 255))
+pid_btn_text = menu_font.render("Параметры PID", True, (225, 229, 236))
+exit_btn_text = menu_font.render("Выход", True, (205, 212, 221))
+version_text = version_font.render("VERSION 1.0", True, (142, 154, 170))
 
-def control_steering(target_x, target_y,
-                     current_x, current_y,
-                     heading, velocity,
-                     dt, wheel_base,
-                     acceleration, deceleration,
-                     steering_rate,
-                     steps, Kp=0.8, Ki=0, Kd=0.05,
-                     max_steering_angle=30,
-                     max_velocity=15):
-    if dt <= 0:
-        raise ValueError("dt must be positive")
+pid_btn_text_hover = menu_font.render("Параметры PID", True, (255, 255, 255))
+exit_btn_text_hover = menu_font.render("Выход", True, (255, 255, 255))
 
-    def add_result(current_x, current_y,
-                   step, heading, steering_angle,
-                   error, velocity):
-        return {"x": current_x, "y": current_y,
-                "step": step + 1,
-                "heading": math.degrees(heading),
-                "steering_angle": math.degrees(steering_angle),
-                "error": math.degrees(error),
-                "velocity": velocity}
+sim_button = pygame.Rect(420, 340, 400, 65)
+pid_button = pygame.Rect(420, 425, 400, 65)
+exit_button = pygame.Rect(420, 510, 400, 65)
 
-    result = []
-    steering_rate = math.radians(steering_rate)
-    max_steering_angle = math.radians(max_steering_angle)
-    accumulated_error = 0
-    previous_error = 0
-    steering_angle = 0
-    error = 0
+sim_btn_text_rect = sim_btn_text.get_rect(center=sim_button.center)
+pid_btn_text_rect = pid_btn_text.get_rect(center=pid_button.center)
+exit_btn_text_rect = exit_btn_text.get_rect(center=exit_button.center)
+version_text_rect = version_text.get_rect(bottomright=(1150, 770))
+title_text_rect = title_text.get_rect(topleft=(50, 35))
+subtitle_text_rect = subtitle_text.get_rect(topleft=(53, 95))
+params= {
+    "Kp": 0.9,
+    "Ki": 0.01,
+    "Kd":0.2 ,
+    "max_steering_angle": 30,
+    "max_velocity": 15 ,
+    "target_x": 15,
+    "target_y": 15,
+    "current_x": 0,
+    "current_y": 0,
+    "heading": 0,
+    "velocity": 2,
+    "dt": 0.1,
+    "wheel_base": 1.4,
+    "acceleration": 2,
+    "deceleration": 6,
+    "steering_rate": 120,
+    "steps": 10000
+    }
+clock = pygame.time.Clock()
+running = True
+while running:
+    screen.fill((20, 23, 30))
 
-    # Calculate distance and update velocity
-    for step in range(steps):
-        old_velocity = velocity
-        dx = target_x - current_x
-        dy = target_y - current_y
-        distance = math.sqrt(dx * dx + dy * dy)
-        braking_distance = velocity ** 2 / (2 * deceleration)
-        if distance > braking_distance:
-            if velocity + acceleration * dt >= max_velocity:
-                velocity = max_velocity
-            else:
-                velocity += acceleration * dt
-        else:
-            if velocity - deceleration * dt > 0:
-                velocity -= deceleration * dt
-            else:
-                velocity = 0
-        actual_acceleration = (velocity - old_velocity) / dt
-        step_distance = old_velocity * dt + 0.5 * actual_acceleration * dt ** 2
+    screen.blit(version_text, version_text_rect)
+    screen.blit(title_text, title_text_rect)
+    screen.blit(subtitle_text, subtitle_text_rect)
 
-        # Check if target is reached
-        if distance <= step_distance:
-            current_x = target_x
-            current_y = target_y
-            entry = add_result(current_x, current_y,
-                               step, heading, steering_angle,
-                               error, velocity)
-            result.append(entry)
-            print(f"The object reached the target in {step + 1} steps.")
-            break
+    x,y = pygame.mouse.get_pos()
+    if sim_button.collidepoint(x, y):
+        pygame.draw.rect(screen, (65, 125, 155), sim_button, border_radius=10)
+    else:
+        pygame.draw.rect(screen, (49, 95, 120), sim_button, border_radius=10)
+    screen.blit(sim_btn_text, sim_btn_text_rect)
 
-        # Calculate steering error and PID control
-        target_heading = math.atan2(dy, dx)
-        error = target_heading - heading
-        error = math.atan2(math.sin(error), math.cos(error))
-        accumulated_error += error * dt
+    if pid_button.collidepoint(x, y):
+        pygame.draw.rect(screen, (65, 125, 155), pid_button, border_radius=10)
+        screen.blit(pid_btn_text_hover, pid_btn_text_rect)
+    else:
+        pygame.draw.rect(screen, (37, 44, 56), pid_button, border_radius=10)
+        pygame.draw.rect(screen, (75, 145, 173), pid_button, 2, border_radius=10)
+        screen.blit(pid_btn_text,  pid_btn_text_rect)
 
-        p = Kp * error
-        i = Ki * accumulated_error
-        d = Kd * (error - previous_error) / dt
+    if exit_button.collidepoint(x, y):
+        pygame.draw.rect(screen, (65, 125, 155), exit_button, border_radius=10)
+        screen.blit(exit_btn_text_hover, exit_btn_text_rect)
+    else:
+        pygame.draw.rect(screen, (37, 44, 56), exit_button, border_radius=10)
+        screen.blit(exit_btn_text, exit_btn_text_rect)
 
-        previous_error = error
-        pid = p + i + d
+    pygame.display.flip()
+    for event in pygame.event.get():
+        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            if sim_button.collidepoint(event.pos):
+                run_visualization(screen,params)
 
-        # Apply steering constraints
-        if pid > max_steering_angle:
-            desired_steering_angle = max_steering_angle
-        elif pid < -max_steering_angle:
-            desired_steering_angle = -max_steering_angle
-        else:
-            desired_steering_angle = pid
+            if pid_button.collidepoint(event.pos):
+                run_settings(screen,params)
 
-        if steering_angle < desired_steering_angle:
-            if steering_angle + steering_rate * dt > desired_steering_angle:
-                steering_angle = desired_steering_angle
-            else:
-                steering_angle += steering_rate * dt
-        elif steering_angle > desired_steering_angle:
-            if steering_angle - steering_rate * dt < desired_steering_angle:
-                steering_angle = desired_steering_angle
-            else:
-                steering_angle -= steering_rate * dt
+            if exit_button.collidepoint(event.pos):
+                pygame.quit()
+                raise SystemExit
 
-        # Update vehicle state
-        average_velocity = (velocity + old_velocity) / 2
-        angular_velocity = average_velocity / wheel_base * math.tan(steering_angle)
-        heading += angular_velocity * dt
-        velocity_x = average_velocity * math.cos(heading)
-        velocity_y = average_velocity * math.sin(heading)
-        current_x += velocity_x * dt
-        current_y += velocity_y * dt
+        if event.type == pygame.QUIT:
+            pygame.quit()
+            raise SystemExit
 
-        entry = add_result(current_x, current_y,
-                           step, heading, steering_angle,
-                           error, velocity)
-        result.append(entry)
-    return result
-
-result1 = control_steering(target_x, target_y,
-                           current_x, current_y,
-                           heading, velocity,
-                           0.1, 1,
-                           2, 6,
-                           30, 10000,
-                           Kp, Ki, Kd,
-                           max_steering_angle, max_velocity)
-
-for x in result1:
-    print(x)
+    clock.tick(60)
